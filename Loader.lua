@@ -1,11 +1,17 @@
 
--- TEMPOHUB | Premium Key Loader
--- Interface graphique
+-- TEMPOHUB PREMIUM LOADER
+-- Version 1.0
 
 local Players = game:GetService("Players")
-local TweenService = game:GetService("TweenService")
+local HttpService = game:GetService("HttpService")
+local UserInputService = game:GetService("UserInputService")
 
 local player = Players.LocalPlayer
+
+local API_URL = "https://tempohub-api.kombousha.workers.dev/"
+local MAIN_URL = "https://raw.githubusercontent.com/kombousha-svg/MyScrip/main/Main.lua"
+
+-- GUI
 local gui = Instance.new("ScreenGui")
 gui.Name = "TempoHubLoader"
 gui.ResetOnSpawn = false
@@ -26,6 +32,7 @@ stroke.Color = Color3.fromRGB(125, 70, 220)
 stroke.Thickness = 1.5
 stroke.Parent = main
 
+-- TITLE
 local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, 0, 0, 48)
 title.BackgroundTransparency = 1
@@ -45,6 +52,7 @@ subtitle.TextSize = 11
 subtitle.Font = Enum.Font.Gotham
 subtitle.Parent = main
 
+-- KEY INPUT
 local input = Instance.new("TextBox")
 input.Position = UDim2.fromOffset(25, 100)
 input.Size = UDim2.new(1, -50, 0, 43)
@@ -55,10 +63,12 @@ input.Text = ""
 input.TextColor3 = Color3.new(1, 1, 1)
 input.TextSize = 13
 input.Font = Enum.Font.Gotham
+input.ClearTextOnFocus = false
 input.Parent = main
 
 Instance.new("UICorner", input).CornerRadius = UDim.new(0, 8)
 
+-- VERIFY BUTTON
 local button = Instance.new("TextButton")
 button.Position = UDim2.fromOffset(25, 158)
 button.Size = UDim2.new(1, -50, 0, 42)
@@ -71,6 +81,7 @@ button.Parent = main
 
 Instance.new("UICorner", button).CornerRadius = UDim.new(0, 8)
 
+-- STATUS
 local status = Instance.new("TextLabel")
 status.Position = UDim2.fromOffset(15, 207)
 status.Size = UDim2.new(1, -30, 0, 25)
@@ -81,20 +92,97 @@ status.TextSize = 11
 status.Font = Enum.Font.Gotham
 status.Parent = main
 
+-- VERIFY
+local busy = false
+
 button.MouseButton1Click:Connect(function()
-    if input.Text == "" then
+    if busy then return end
+
+    local key = input.Text:match("^%s*(.-)%s*$")
+
+    if key == "" then
         status.Text = "Please enter your license key."
         status.TextColor3 = Color3.fromRGB(255, 90, 90)
         return
     end
 
-    status.Text = "Verification not connected yet."
-    status.TextColor3 = Color3.fromRGB(255, 190, 80)
+    busy = true
+    button.Text = "VERIFYING..."
+    status.Text = "Checking your license..."
+    status.TextColor3 = Color3.fromRGB(180, 150, 255)
+
+    task.spawn(function()
+        local http = request or http_request or
+            (syn and syn.request)
+
+        if not http then
+            status.Text = "HTTP not supported."
+            button.Text = "VERIFY LICENSE"
+            busy = false
+            return
+        end
+
+        local ok, response = pcall(function()
+            return http({
+                Url = API_URL,
+                Method = "POST",
+                Headers = {
+                    ["Content-Type"] = "application/json"
+                },
+                Body = HttpService:JSONEncode({
+                    key = key
+                })
+            })
+        end)
+
+        if not ok or not response or not response.Body then
+            status.Text = "Connection error."
+            status.TextColor3 = Color3.fromRGB(255, 90, 90)
+            button.Text = "VERIFY LICENSE"
+            busy = false
+            return
+        end
+
+        local decodedOk, data = pcall(function()
+            return HttpService:JSONDecode(response.Body)
+        end)
+
+        if not decodedOk or data.success ~= true then
+            status.Text = "Invalid or expired key."
+            status.TextColor3 = Color3.fromRGB(255, 90, 90)
+            button.Text = "VERIFY LICENSE"
+            busy = false
+            return
+        end
+
+        status.Text = "License accepted!"
+        status.TextColor3 = Color3.fromRGB(80, 230, 130)
+        button.Text = "ACCESS GRANTED"
+
+        task.wait(1)
+
+        gui:Destroy()
+
+        local loaded, err = pcall(function()
+            local source = game:HttpGet(MAIN_URL)
+            assert(type(source) == "string" and #source > 0, "Main.lua is empty or unavailable")
+
+            local scriptFunction = loadstring(source)
+            assert(scriptFunction, "Main.lua compilation failed")
+
+            scriptFunction()
+        end)
+
+        if not loaded then
+            warn("TempoHub loading error:", err)
+        end
+    end)
 end)
 
--- Drag window
+-- DRAG WINDOW
 local dragging = false
-local dragStart, startPos
+local dragStart
+local startPos
 
 main.InputBegan:Connect(function(i)
     if i.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -104,17 +192,20 @@ main.InputBegan:Connect(function(i)
     end
 end)
 
-game:GetService("UserInputService").InputChanged:Connect(function(i)
+UserInputService.InputChanged:Connect(function(i)
     if dragging and i.UserInputType == Enum.UserInputType.MouseMovement then
         local delta = i.Position - dragStart
+
         main.Position = UDim2.new(
-            startPos.X.Scale, startPos.X.Offset + delta.X,
-            startPos.Y.Scale, startPos.Y.Offset + delta.Y
+            startPos.X.Scale,
+            startPos.X.Offset + delta.X,
+            startPos.Y.Scale,
+            startPos.Y.Offset + delta.Y
         )
     end
 end)
 
-game:GetService("UserInputService").InputEnded:Connect(function(i)
+UserInputService.InputEnded:Connect(function(i)
     if i.UserInputType == Enum.UserInputType.MouseButton1 then
         dragging = false
     end

@@ -1,6 +1,6 @@
 
 -- TEMPOHUB PREMIUM LOADER
--- Version 1.0
+-- Version 1.1
 
 local Players = game:GetService("Players")
 local HttpService = game:GetService("HttpService")
@@ -8,7 +8,8 @@ local UserInputService = game:GetService("UserInputService")
 
 local player = Players.LocalPlayer
 
-local API_URL = "https://tempohub-api.kombousha.workers.dev/"
+-- CONFIG
+local API_URL = "https://tempohub-api.kombousha.workers.dev/verify"
 local MAIN_URL = "https://raw.githubusercontent.com/kombousha-svg/MyScrip/main/Main.lua"
 
 -- GUI
@@ -23,6 +24,7 @@ local main = Instance.new("Frame")
 main.Size = UDim2.fromOffset(370, 245)
 main.Position = UDim2.new(0.5, -185, 0.5, -122)
 main.BackgroundColor3 = Color3.fromRGB(15, 13, 23)
+main.BorderSizePixel = 0
 main.Parent = gui
 
 Instance.new("UICorner", main).CornerRadius = UDim.new(0, 14)
@@ -92,6 +94,21 @@ status.TextSize = 11
 status.Font = Enum.Font.Gotham
 status.Parent = main
 
+-- HELPERS
+local function setStatus(message, color)
+    status.Text = message
+    status.TextColor3 = color
+end
+
+local function resetButton()
+    button.Text = "VERIFY LICENSE"
+    button.BackgroundColor3 = Color3.fromRGB(115, 65, 205)
+end
+
+local RED = Color3.fromRGB(255, 90, 90)
+local PURPLE = Color3.fromRGB(180, 150, 255)
+local GREEN = Color3.fromRGB(80, 230, 130)
+
 -- VERIFY
 local busy = false
 
@@ -101,27 +118,27 @@ button.MouseButton1Click:Connect(function()
     local key = input.Text:match("^%s*(.-)%s*$")
 
     if key == "" then
-        status.Text = "Please enter your license key."
-        status.TextColor3 = Color3.fromRGB(255, 90, 90)
+        setStatus("Please enter your license key.", RED)
         return
     end
 
     busy = true
     button.Text = "VERIFYING..."
-    status.Text = "Checking your license..."
-    status.TextColor3 = Color3.fromRGB(180, 150, 255)
+    button.BackgroundColor3 = Color3.fromRGB(85, 50, 155)
+    setStatus("Checking your license...", PURPLE)
 
     task.spawn(function()
         local http = request or http_request or
             (syn and syn.request)
 
         if not http then
-            status.Text = "HTTP not supported."
-            button.Text = "VERIFY LICENSE"
+            setStatus("HTTP not supported.", RED)
+            resetButton()
             busy = false
             return
         end
 
+        -- SEND LICENSE TO CLOUDFLARE
         local ok, response = pcall(function()
             return http({
                 Url = API_URL,
@@ -136,39 +153,56 @@ button.MouseButton1Click:Connect(function()
         end)
 
         if not ok or not response or not response.Body then
-            status.Text = "Connection error."
-            status.TextColor3 = Color3.fromRGB(255, 90, 90)
-            button.Text = "VERIFY LICENSE"
+            setStatus("Connection error.", RED)
+            resetButton()
             busy = false
             return
         end
 
+        -- DECODE RESPONSE
         local decodedOk, data = pcall(function()
             return HttpService:JSONDecode(response.Body)
         end)
 
-        if not decodedOk or data.success ~= true then
-            status.Text = "Invalid or expired key."
-            status.TextColor3 = Color3.fromRGB(255, 90, 90)
-            button.Text = "VERIFY LICENSE"
+        if not decodedOk or type(data) ~= "table" then
+            setStatus("Invalid server response.", RED)
+            resetButton()
             busy = false
             return
         end
 
-        status.Text = "License accepted!"
-        status.TextColor3 = Color3.fromRGB(80, 230, 130)
+        if data.success ~= true then
+            local message = data.message or "Invalid license."
+            setStatus(message, RED)
+            resetButton()
+            busy = false
+            return
+        end
+
+        -- LICENSE ACCEPTED
+        setStatus("License accepted!", GREEN)
         button.Text = "ACCESS GRANTED"
+        button.BackgroundColor3 = Color3.fromRGB(45, 150, 85)
 
         task.wait(1)
 
         gui:Destroy()
 
+        -- LOAD MAIN SCRIPT
         local loaded, err = pcall(function()
             local source = game:HttpGet(MAIN_URL)
-            assert(type(source) == "string" and #source > 0, "Main.lua is empty or unavailable")
+
+            assert(
+                type(source) == "string" and #source > 0,
+                "Main.lua is empty or unavailable"
+            )
 
             local scriptFunction = loadstring(source)
-            assert(scriptFunction, "Main.lua compilation failed")
+
+            assert(
+                scriptFunction,
+                "Main.lua compilation failed"
+            )
 
             scriptFunction()
         end)
